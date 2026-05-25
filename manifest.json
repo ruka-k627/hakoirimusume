@@ -1,0 +1,21 @@
+{
+    "short_name": "箱入り娘",
+    "name": "箱入り娘",
+    "icons": [
+        {
+            "src": "favicon.png",
+            "type": "image/png",
+            "sizes": "192x192"
+        },
+        {
+            "src": "favicon.png",
+            "type": "image/png",
+            "sizes": "512x512"
+        }
+    ],
+    "start_url": "index.html",
+    "background_color": "#2c3e50",
+    "theme_color": "#3e2723",
+    "display": "standalone",
+    "orientation": "portrait"
+}

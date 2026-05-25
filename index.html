@@ -1,0 +1,605 @@
+<!doctype html>
+<html lang="ja">
+    <head>
+        <meta charset="UTF-8" />
+        <title>ファミリー・ウッド・パズル - ヒント機能付</title>
+        <link rel="icon" href="favicon.png" type="image/png" />
+        <link rel="manifest" href="manifest.json" />
+        <meta
+            name="viewport"
+            content="width=device-width, initial-scale=1.0, user-scalable=no"
+        />
+        <meta name="theme-color" content="#3e2723" />
+        <meta name="apple-mobile-web-app-capable" content="yes" />
+        <meta
+            name="apple-mobile-web-app-status-bar-style"
+            content="black-translucent"
+        />
+        <link rel="apple-touch-icon" href="favicon.png" />
+        <style>
+            body {
+                display: flex;
+                flex-direction: column;
+                justify-content: center;
+                align-items: center;
+                height: 100vh;
+                background: #2c3e50;
+                color: #ecf0f1;
+                font-family: "Hiragino Kaku Gothic ProN", "Meiryo", sans-serif;
+                overflow: hidden;
+                margin: 0;
+            }
+            .header-info {
+                text-align: center;
+                margin-bottom: 10px;
+            }
+            #level-display {
+                font-size: 14px;
+                color: #bdc3c7;
+                letter-spacing: 2px;
+            }
+            #status {
+                font-size: 20px;
+                font-weight: bold;
+                color: #f1c40f;
+                margin: 5px 0;
+                height: 24px;
+            }
+
+            /* ヒント表示エリア */
+            #hint-text {
+                background: rgba(0, 0, 0, 0.3);
+                padding: 10px 20px;
+                border-radius: 10px;
+                font-size: 15px;
+                color: #fff;
+                margin-bottom: 15px;
+                min-height: 20px;
+                border-left: 4px solid #f1c40f;
+            }
+
+            .game-container {
+                position: relative;
+                padding: 20px;
+                background: #3e2723;
+                border-radius: 15px;
+                box-shadow: 0 20px 60px rgba(0, 0, 0, 0.8);
+                border: 8px solid #2d1b18;
+            }
+            canvas {
+                cursor: grab;
+                display: block;
+                background: #5d4037;
+                border-radius: 5px;
+            }
+            .ui-container {
+                margin-top: 20px;
+                display: flex;
+                gap: 10px;
+            }
+            button {
+                padding: 10px 20px;
+                font-size: 16px;
+                font-weight: bold;
+                cursor: pointer;
+                background: #795548;
+                color: #fbe9e7;
+                border: none;
+                border-radius: 4px;
+                box-shadow: 0 4px 0 #2d1b18;
+            }
+            button.hint-btn {
+                background: #f39c12;
+                box-shadow: 0 4px 0 #d35400;
+            }
+            button:active {
+                transform: translateY(2px);
+                box-shadow: 0 2px 0 #2d1b18;
+            }
+        </style>
+    </head>
+    <body>
+        <div class="header-info">
+            <div id="level-display">STAGE 1</div>
+            <div id="status">お嬢さんを外へ！</div>
+        </div>
+
+        <div id="hint-text">「ヒント」ボタンを押すとアドバイスが出るよ</div>
+
+        <div class="game-container">
+            <canvas id="gameCanvas" width="400" height="500"></canvas>
+        </div>
+
+        <div class="ui-container">
+            <button class="hint-btn" onclick="showHint()">ヒントを見る</button>
+            <button onclick="resetGame()">やり直す</button>
+        </div>
+
+        <script>
+            const canvas = document.getElementById("gameCanvas");
+            const ctx = canvas.getContext("2d");
+            const GRID = 100;
+            const ROWS = 5;
+            const COLS = 4;
+
+            const COLORS = {
+                target: {
+                    base: "#8d6e63",
+                    dark: "#4e342e",
+                    grain: "#5d4037",
+                    text: "#fff",
+                },
+                parent: {
+                    base: "#795548",
+                    dark: "#3e2723",
+                    grain: "#4e342e",
+                    text: "#e0e0e0",
+                },
+                grand: {
+                    base: "#6d4c41",
+                    dark: "#2d1b18",
+                    grain: "#3e2723",
+                    text: "#d7ccc8",
+                },
+                pet: {
+                    base: "#a1887f",
+                    dark: "#5d4037",
+                    grain: "#8d6e63",
+                    text: "#3e2723",
+                },
+            };
+
+            const STAGES = [
+                {
+                    name: "はじめてのお散歩",
+                    setup: [
+                        {
+                            id: 0,
+                            x: 1,
+                            y: 0,
+                            w: 2,
+                            h: 2,
+                            ...COLORS.target,
+                            isTarget: true,
+                            label: "お嬢さん",
+                        },
+                        {
+                            id: 1,
+                            x: 0,
+                            y: 0,
+                            w: 1,
+                            h: 2,
+                            ...COLORS.parent,
+                            label: "お父さん",
+                        },
+                        {
+                            id: 2,
+                            x: 3,
+                            y: 0,
+                            w: 1,
+                            h: 2,
+                            ...COLORS.parent,
+                            label: "お母さん",
+                        },
+                        {
+                            id: 6,
+                            x: 0,
+                            y: 4,
+                            w: 1,
+                            h: 1,
+                            ...COLORS.pet,
+                            label: "ペット",
+                        },
+                        {
+                            id: 7,
+                            x: 3,
+                            y: 4,
+                            w: 1,
+                            h: 1,
+                            ...COLORS.pet,
+                            label: "ペット",
+                        },
+                    ],
+                    hints: [
+                        "まずはお嬢さんの下のスペースを空けましょう。",
+                        "お嬢さんは2マス分の幅があるので、中央を空けるのがコツです！",
+                    ],
+                },
+                {
+                    name: "お留守番の壁",
+                    setup: [
+                        {
+                            id: 0,
+                            x: 1,
+                            y: 0,
+                            w: 2,
+                            h: 2,
+                            ...COLORS.target,
+                            isTarget: true,
+                            label: "お嬢さん",
+                        },
+                        {
+                            id: 1,
+                            x: 0,
+                            y: 0,
+                            w: 1,
+                            h: 2,
+                            ...COLORS.parent,
+                            label: "お父さん",
+                        },
+                        {
+                            id: 2,
+                            x: 3,
+                            y: 0,
+                            w: 1,
+                            h: 2,
+                            ...COLORS.parent,
+                            label: "お母さん",
+                        },
+                        {
+                            id: 5,
+                            x: 1,
+                            y: 2,
+                            w: 2,
+                            h: 1,
+                            ...COLORS.grand,
+                            label: "おじいちゃん",
+                        },
+                        {
+                            id: 6,
+                            x: 0,
+                            y: 3,
+                            w: 1,
+                            h: 1,
+                            ...COLORS.pet,
+                            label: "ペット",
+                        },
+                        {
+                            id: 7,
+                            x: 3,
+                            y: 3,
+                            w: 1,
+                            h: 1,
+                            ...COLORS.pet,
+                            label: "ペット",
+                        },
+                        {
+                            id: 8,
+                            x: 1,
+                            y: 3,
+                            w: 1,
+                            h: 1,
+                            ...COLORS.pet,
+                            label: "ペット",
+                        },
+                        {
+                            id: 9,
+                            x: 2,
+                            y: 3,
+                            w: 1,
+                            h: 1,
+                            ...COLORS.pet,
+                            label: "ペット",
+                        },
+                    ],
+                    hints: [
+                        "ペットたちを隅に追いやって、おじいちゃんを動かすスペースを作ろう。",
+                        "お嬢さんを下げるために、おじいちゃんを横にスライドさせてみて！",
+                    ],
+                },
+                {
+                    name: "家族全員集合（難関）",
+                    setup: [
+                        {
+                            id: 0,
+                            x: 1,
+                            y: 0,
+                            w: 2,
+                            h: 2,
+                            ...COLORS.target,
+                            isTarget: true,
+                            label: "お嬢さん",
+                        },
+                        {
+                            id: 1,
+                            x: 0,
+                            y: 0,
+                            w: 1,
+                            h: 2,
+                            ...COLORS.parent,
+                            label: "お父さん",
+                        },
+                        {
+                            id: 2,
+                            x: 3,
+                            y: 0,
+                            w: 1,
+                            h: 2,
+                            ...COLORS.parent,
+                            label: "お母さん",
+                        },
+                        {
+                            id: 3,
+                            x: 0,
+                            y: 2,
+                            w: 1,
+                            h: 2,
+                            ...COLORS.parent,
+                            label: "おじさん",
+                        },
+                        {
+                            id: 4,
+                            x: 3,
+                            y: 2,
+                            w: 1,
+                            h: 2,
+                            ...COLORS.parent,
+                            label: "おばさん",
+                        },
+                        {
+                            id: 5,
+                            x: 1,
+                            y: 2,
+                            w: 2,
+                            h: 1,
+                            ...COLORS.grand,
+                            label: "おじいちゃん",
+                        },
+                        {
+                            id: 6,
+                            x: 1,
+                            y: 3,
+                            w: 1,
+                            h: 1,
+                            ...COLORS.pet,
+                            label: "ペット",
+                        },
+                        {
+                            id: 7,
+                            x: 2,
+                            y: 3,
+                            w: 1,
+                            h: 1,
+                            ...COLORS.pet,
+                            label: "ペット",
+                        },
+                        {
+                            id: 8,
+                            x: 0,
+                            y: 4,
+                            w: 1,
+                            h: 1,
+                            ...COLORS.pet,
+                            label: "ペット",
+                        },
+                        {
+                            id: 9,
+                            x: 3,
+                            y: 4,
+                            w: 1,
+                            h: 1,
+                            ...COLORS.pet,
+                            label: "ペット",
+                        },
+                    ],
+                    hints: [
+                        "最大の難所！ペット2つを並べて「2x1」の空きスペースを作ることが重要です。",
+                        "お父さん・お母さんたちを上や隅に追いやって、中央の道を開通させよう。",
+                    ],
+                },
+            ];
+
+            let currentStageIdx = 0;
+            let pieces = [];
+            let dragInfo = null;
+            let isEscaping = false;
+            let escapeAnimFrame = 0;
+            let hintPieceLabel = null; // ハイライトする駒の名前
+            let hintToggle = 0;
+
+            function initStage(idx) {
+                isEscaping = false;
+                escapeAnimFrame = 0;
+                dragInfo = null;
+                hintPieceLabel = null;
+                document.getElementById("hint-text").innerText =
+                    "「ヒント」ボタンを押すとアドバイスが出るよ";
+                const stage = STAGES[idx];
+                pieces = JSON.parse(JSON.stringify(stage.setup));
+                document.getElementById("level-display").innerText =
+                    `STAGE ${idx + 1}`;
+                document.getElementById("status").innerText = stage.name;
+                draw();
+            }
+
+            function showHint() {
+                const stage = STAGES[currentStageIdx];
+                const msgIdx = hintToggle % stage.hints.length;
+                document.getElementById("hint-text").innerText =
+                    "💡 " + stage.hints[msgIdx];
+
+                // ヒントに合わせて特定の駒を光らせる（例：お嬢さんを強調）
+                hintPieceLabel = msgIdx === 0 ? "ペット" : "お嬢さん";
+                if (currentStageIdx === 0) hintPieceLabel = "お嬢さん";
+
+                hintToggle++;
+                draw();
+            }
+
+            function resetGame() {
+                initStage(currentStageIdx);
+            }
+
+            function drawPiece(ctx, p, x, y, opacity) {
+                ctx.save();
+                ctx.globalAlpha = opacity;
+                ctx.translate(x, y);
+                const w = p.w * GRID,
+                    h = p.h * GRID,
+                    pad = 5,
+                    r = 8;
+
+                // ハイライト効果（ヒント中）
+                if (
+                    hintPieceLabel &&
+                    (p.label === hintPieceLabel ||
+                        (hintPieceLabel === "お嬢さん" && p.isTarget))
+                ) {
+                    ctx.shadowColor = "#f1c40f";
+                    ctx.shadowBlur = 20;
+                    ctx.strokeStyle = "#f1c40f";
+                    ctx.lineWidth = 4;
+                    ctx.strokeRect(pad, pad, w - pad * 2, h - pad * 2);
+                } else {
+                    ctx.shadowColor = "rgba(0,0,0,0.5)";
+                    ctx.shadowBlur = 10;
+                    ctx.shadowOffsetY = 5;
+                }
+
+                ctx.fillStyle = p.base;
+                ctx.beginPath();
+                ctx.roundRect(pad, pad, w - pad * 2, h - pad * 2, r);
+                ctx.fill();
+                ctx.shadowColor = "transparent";
+
+                // 木目
+                ctx.save();
+                ctx.clip();
+                ctx.strokeStyle = p.grain;
+                ctx.globalAlpha = 0.2;
+                for (let i = 0; i < h; i += 5) {
+                    ctx.beginPath();
+                    ctx.moveTo(0, i + Math.sin(i / 10) * 5);
+                    ctx.lineTo(w, i + Math.sin(i / 10) * 5);
+                    ctx.stroke();
+                }
+                ctx.restore();
+
+                ctx.fillStyle = p.text;
+                ctx.font = `bold ${p.isTarget ? 22 : 15}px sans-serif`;
+                ctx.textAlign = "center";
+                ctx.textBaseline = "middle";
+                ctx.fillText(p.label, w / 2, h / 2);
+                ctx.restore();
+            }
+
+            function draw() {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                ctx.fillStyle = "#2d1b18";
+                ctx.fillRect(GRID, ROWS * GRID - 8, GRID * 2, 8); // 出口
+
+                pieces.forEach((p) => {
+                    let dx = p.x * GRID,
+                        dy = p.y * GRID,
+                        op = 1;
+                    if (dragInfo && dragInfo.target.id === p.id) {
+                        dx = dragInfo.currentX;
+                        dy = dragInfo.currentY;
+                    }
+                    if (isEscaping && p.isTarget) {
+                        dy = 4 * GRID + escapeAnimFrame * 6;
+                        op = Math.max(0, 1 - escapeAnimFrame / 20);
+                    }
+                    drawPiece(ctx, p, dx, dy, op);
+                });
+
+                if (isEscaping) {
+                    escapeAnimFrame++;
+                    if (escapeAnimFrame < 30) requestAnimationFrame(draw);
+                    else nextStage();
+                }
+            }
+
+            function nextStage() {
+                currentStageIdx++;
+                if (currentStageIdx < STAGES.length) {
+                    alert("ナイス！次のステージへ。");
+                    initStage(currentStageIdx);
+                } else {
+                    alert("全ステージクリア！おめでとう！");
+                    currentStageIdx = 0;
+                    initStage(0);
+                }
+            }
+
+            function isColliding(piece, tx, ty) {
+                if (tx < 0 || tx + piece.w > COLS || ty < 0) return true;
+                if (ty + piece.h > ROWS) {
+                    if (piece.isTarget && tx === 1 && ty === 4) return false;
+                    return true;
+                }
+                return pieces.some((other) => {
+                    if (other.id === piece.id) return false;
+                    return (
+                        tx < other.x + other.w &&
+                        tx + piece.w > other.x &&
+                        ty < other.y + other.h &&
+                        ty + piece.h > other.y
+                    );
+                });
+            }
+
+            canvas.addEventListener("mousedown", (e) => {
+                if (isEscaping) return;
+                hintPieceLabel = null; // 動かし始めたらハイライト消去
+                const rect = canvas.getBoundingClientRect();
+                const scale = canvas.width / rect.width;
+                const mx = ((e.clientX - rect.left) * scale) / GRID;
+                const my = ((e.clientY - rect.top) * scale) / GRID;
+                const p = pieces.find(
+                    (p) =>
+                        mx > p.x &&
+                        mx < p.x + p.w &&
+                        my > p.y &&
+                        my < p.y + p.h,
+                );
+                if (p)
+                    dragInfo = {
+                        target: p,
+                        startX: mx,
+                        startY: my,
+                        originX: p.x,
+                        originY: p.y,
+                        currentX: p.x * GRID,
+                        currentY: p.y * GRID,
+                    };
+            });
+
+            window.addEventListener("mousemove", (e) => {
+                if (!dragInfo) return;
+                const rect = canvas.getBoundingClientRect();
+                const scale = canvas.width / rect.width;
+                const mx = ((e.clientX - rect.left) * scale) / GRID;
+                const my = ((e.clientY - rect.top) * scale) / GRID;
+                let dx = Math.round(mx - dragInfo.startX);
+                let dy = Math.round(my - dragInfo.startY);
+                if (Math.abs(dx) >= Math.abs(dy)) {
+                    dy = 0;
+                    if (Math.abs(dx) > 1) dx = Math.sign(dx);
+                } else {
+                    dx = 0;
+                    if (Math.abs(dy) > 1) dy = Math.sign(dy);
+                }
+                let newX = dragInfo.originX + dx;
+                let newY = dragInfo.originY + dy;
+                if (!isColliding(dragInfo.target, newX, newY)) {
+                    dragInfo.currentX = newX * GRID;
+                    dragInfo.currentY = newY * GRID;
+                    draw();
+                }
+            });
+
+            window.addEventListener("mouseup", () => {
+                if (!dragInfo) return;
+                const t = dragInfo.target;
+                t.x = Math.round(dragInfo.currentX / GRID);
+                t.y = Math.round(dragInfo.currentY / GRID);
+                if (t.isTarget && t.x === 1 && t.y === 4) isEscaping = true;
+                dragInfo = null;
+                draw();
+            });
+
+            initStage(0);
+        </script>
+    </body>
+</html>
